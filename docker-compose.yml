@@ -1,0 +1,62 @@
+# Full stack:  docker compose up --build
+# GPU box  :  docker compose --profile gpu up --build     (adds the vLLM server)
+# No GPU   :  point VLLM_BASE_URL at any OpenAI-compatible endpoint (remote vLLM, etc.). If the LLM is
+#             unreachable the API still answers with a rule-based fallback, so the demo never dead-ends.
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    restart: unless-stopped
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.11
+    environment:
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-dev-master-key-change-me}
+      MEILI_ENV: development
+      MEILI_NO_ANALYTICS: "true"
+    volumes: ["meili:/meili_data"]
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    env_file: [.env]
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      MEILI_URL: http://meilisearch:7700
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-dev-master-key-change-me}
+      DB_PATH: /data/marketmind.db
+      CORS_ORIGINS: http://localhost:3000
+    volumes: ["appdata:/data"]
+    ports: ["8080:8080"]
+    depends_on: [redis, meilisearch]
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8080}
+    ports: ["3000:3000"]
+    depends_on: [backend]
+    restart: unless-stopped
+
+  vllm:
+    profiles: ["gpu"]
+    image: vllm/vllm-openai:latest
+    command: >
+      --model ${VLLM_MODEL:-Qwen/Qwen2.5-7B-Instruct-AWQ}
+      --max-model-len 8192
+      --enable-prefix-caching
+      --gpu-memory-utilization 0.90
+    environment:
+      HUGGING_FACE_HUB_TOKEN: ${HF_TOKEN:-}
+    volumes: ["hf:/root/.cache/huggingface"]
+    ipc: host
+    ports: ["8000:8000"]
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
+    restart: unless-stopped
+
+volumes: { meili: {}, appdata: {}, hf: {} }
