@@ -21,8 +21,9 @@ from .bus import make_bus
 from .config import settings
 from .ingest import Ingestor
 from .providers import build_providers
+from .providers.ssi import IBoardProvider, history as ssi_history, store as ssi_store
 from .search import make_search
-from .tiers import TIERS, allows_source, comparison_matrix, get_tier, rank
+from .tiers import BASIC_KINDS, TIERS, allows_source, comparison_matrix, get_tier, rank
 
 log = logging.getLogger("api")
 
@@ -145,8 +146,8 @@ async def _visible_ticks(p: auth.Principal) -> list[dict]:
     t = get_tier(p.tier)
     ticks = [x for x in await S.bus.latest() if allows_source(t, x["source"])]
     if not t.multi_source:
-        ticks = [x for x in ticks if x["kind"] == "stock"]
-    stocks = sorted((x for x in ticks if x["kind"] == "stock"), key=lambda x: x["symbol"])
+        ticks = [x for x in ticks if x["kind"] in BASIC_KINDS]
+    stocks = sorted((x for x in ticks if x["kind"] == "stock"), key=lambda x: ("VN30" not in x["extra"].get("groups", []), x["symbol"]))      # VN30 first when capped
     if t.max_symbols >= 0:
         keep = {(x["source"], x["symbol"]) for x in stocks[: t.max_symbols]}
         ticks = [x for x in ticks if x["kind"] != "stock" or (x["source"], x["symbol"]) in keep]
@@ -168,7 +169,7 @@ async def snapshot(p: auth.Principal = Depends(auth.current_user)):
 
 
 @app.get("/api/search")
-async def search(q: str = "", limit: int = Query(10, le=50), p: auth.Principal = Depends(auth.current_user)):
+async def search(q: str = "", limit: int = Query(10, le=200), p: auth.Principal = Depends(auth.current_user)):
     t = get_tier(p.tier)
     hits = await S.search.search(q, limit=limit * 3)
     hits = [h for h in hits if allows_source(t, h["source"])][:limit]
@@ -182,8 +183,37 @@ async def search(q: str = "", limit: int = Query(10, le=50), p: auth.Principal =
 async def history(source: str, symbol: str, n: int = Query(60, le=300), p: auth.Principal = Depends(auth.current_user)):
     if not allows_source(get_tier(p.tier), source):
         raise upgrade_required("source:" + source)
-    pts = await S.bus.history(source, symbol, n)
+    pts = ssi_store.history(source, symbol, n) or await S.bus.history(source, symbol, n)
     return {"source": source, "symbol": symbol, "points": [{"ts": a, "price": b} for a, b in pts]}
+
+
+def _iboard() -> IBoardProvider | None:
+    return next((x for x in S.ingestor.providers if isinstance(x, IBoardProvider)), None)
+
+
+@app.get("/api/history/{symbol}")
+async def ticker_history(symbol: str, days: int = Query(30, ge=1, le=ssi_history.MAX_DAYS), lang: str = "en",
+                         p: auth.Principal = Depends(auth.current_user)):
+    """Price and volume history of one SSI ticker, limited to the plan's history window."""
+    t = get_tier(p.tier)
+    if not allows_source(t, "iboard"):
+        raise upgrade_required("source:iboard")
+    ib = _iboard()
+    ins = ib.catalog.get(symbol.upper()) if ib else None
+    if not ins:
+        raise HTTPException(404, f"unknown symbol {symbol}")
+    h = await ib.history.get(ins, days, t.history_days, lang)
+    if not h:
+        raise HTTPException(503, f"no history available for {ins.symbol} right now")
+    return h
+
+
+@app.get("/api/index/{index_id}")
+async def index_chart(index_id: str, p: auth.Principal = Depends(auth.current_user)):
+    """Stored intraday points of the latest trading day."""
+    if not allows_source(get_tier(p.tier), "iboard"):
+        raise upgrade_required("source:iboard")
+    return {"index_id": index_id, "points": ssi_store.index_session(index_id)}
 
 
 @app.get("/api/stream")
@@ -196,8 +226,7 @@ async def stream(token: str, request: Request):
     async def gen():
         yield f"event: hello\ndata: {json.dumps({'tier': p.tier, 'interval_s': interval})}\n\n"
         yield f"event: ticks\ndata: {json.dumps(await _visible_ticks(p))}\n\n"
-        pending: dict[str, dict] = {}
-        visible_syms = {(x['source'], x['symbol']) for x in await _visible_ticks(p)}
+        pending: dict[tuple, dict] = {}
         sub = S.bus.subscribe(from_now=True).__aiter__()
         nxt = asyncio.ensure_future(sub.__anext__())
         last_flush = time.time()
@@ -207,12 +236,14 @@ async def stream(token: str, request: Request):
                 if done:
                     tk = nxt.result()
                     nxt = asyncio.ensure_future(sub.__anext__())
-                    if (tk["source"], tk["symbol"]) in visible_syms:
-                        pending[f"{tk['source']}:{tk['symbol']}"] = tk
+                    pending[(tk["source"], tk["symbol"])] = tk
                 if time.time() - last_flush >= interval:
-                    if pending:
-                        yield f"event: ticks\ndata: {json.dumps(list(pending.values()))}\n\n"
-                        pending.clear()
+                    # re-check per flush: symbols can first appear after the client connected
+                    visible = {(x["source"], x["symbol"]) for x in await _visible_ticks(p)} if pending else set()
+                    out = [tk for k, tk in pending.items() if k in visible]
+                    pending.clear()
+                    if out:
+                        yield f"event: ticks\ndata: {json.dumps(out)}\n\n"
                     else:
                         yield ": keepalive\n\n"
                     last_flush = time.time()
@@ -247,10 +278,29 @@ async def chat(body: ChatIn, p: auth.Principal = Depends(auth.current_user)):
         notif.enqueue(p.uid, "quota_nudge", dedupe=f"{p.uid}:quota:{date.today()}")
 
     ticks = await _visible_ticks(p)      # same tier-filtered view as the board: the agent never sees more than the user
-    messages, snap, as_of, lang = llm.build_messages(msg, body.history, t, ticks)
+    lang = llm.detect_language(msg)
+    hist, note = None, ""
+    ib = _iboard() if allows_source(t, "iboard") else None
+    asked = ssi_history.detect(msg, [str(m.get("content", "")) for m in body.history if m.get("role") == "user"],
+                               ib.catalog) if ib else None
+    if asked:
+        symbol, days = asked
+        hist = await ib.history.get(ib.catalog[symbol], days, t.history_days, lang)
+        if not hist:
+            note = (f"Hiện không lấy được dữ liệu lịch sử của {symbol}." if lang == "vi" else
+                    f"Historical data for {symbol} is not available right now.") + "\n\n"
+        elif hist["limited_by_plan"]:
+            note = (f"Gói {t.label} chỉ xem được {t.history_days} ngày lịch sử (bạn hỏi {days} ngày)." if lang == "vi" else
+                    f"The {t.label} plan includes {t.history_days} day(s) of history (you asked for {days}).") + "\n\n"
+    messages, snap, as_of, lang = llm.build_messages(msg, body.history, t, ticks,
+                                                     ssi_history.to_snapshot(hist) if hist else "")
 
     async def gen():
         yield f"event: meta\ndata: {json.dumps({'as_of': as_of, 'remaining': remaining, 'tier': p.tier, 'snapshot': snap})}\n\n"
+        if hist:
+            yield f"event: history\ndata: {json.dumps(hist)}\n\n"
+        if note:
+            yield f"event: token\ndata: {json.dumps(note)}\n\n"
         degraded = False
         try:
             async for delta in llm.stream_chat(messages):
@@ -258,7 +308,7 @@ async def chat(body: ChatIn, p: auth.Principal = Depends(auth.current_user)):
         except Exception as e:  # noqa: BLE001  — vLLM down/slow: deterministic fallback (FR-13)
             log.warning("vLLM unavailable: %s", e)
             degraded = True
-            yield f"event: token\ndata: {json.dumps(llm.rule_based_answer(snap, lang))}\n\n"
+            yield f"event: token\ndata: {json.dumps(hist['content'] if hist else llm.rule_based_answer(snap, lang))}\n\n"
         yield f"event: token\ndata: {json.dumps(llm.DISCLAIMER)}\n\n"
         yield f"event: done\ndata: {json.dumps({'degraded_llm': degraded})}\n\n"
 

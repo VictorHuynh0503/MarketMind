@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, asdict
 
+BASIC_KINDS = ("stock", "index", "future")      # tick kinds available without multi_source
 ORDER = ["free", "pro", "enterprise"]
 
 
@@ -35,7 +36,7 @@ class Tier:
 
 TIERS: dict[str, Tier] = {
     "free": Tier("free", "Free", "Try it with a live demo", 0, 0, 0,
-                 messages_per_day=10, max_symbols=10, sources=("simulated",), min_stream_interval_s=5.0,
+                 messages_per_day=10, max_symbols=10, sources=("simulated", "iboard"), min_stream_interval_s=5.0,
                  history_days=1, alerts=0, multi_source=False, api_access=False, support="Community",
                  cta="Try the demo"),
     "pro": Tier("pro", "Pro", "For active investors", 9.99, 79.99, 7,
@@ -73,10 +74,10 @@ def comparison_matrix() -> list[dict]:
         return str(v)
 
     def src(t: Tier):
-        return "All public sources" if t.id == "pro" else ("All + private connectors" if t.id == "enterprise" else "Stocks (simulated)")
+        return "All public sources" if t.id == "pro" else ("All + private connectors" if t.id == "enterprise" else "SSI stocks, indices, futures")
 
     def refresh(t: Tier):
-        return {"free": "5 s batches (simulated)", "pro": "1–5 s", "enterprise": "Real-time stream"}[t.id]
+        return {"free": "5 s batches", "pro": "1–5 s", "enterprise": "Real-time stream"}[t.id]
 
     rows = [
         ("Agent messages / day", lambda t: fmt(t.messages_per_day)),

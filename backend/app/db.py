@@ -29,6 +29,17 @@ CREATE TABLE IF NOT EXISTS notifications(
 CREATE TABLE IF NOT EXISTS billing_events(
   id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, event TEXT, detail TEXT, ts REAL
 );
+CREATE TABLE IF NOT EXISTS market_ticks(
+  source TEXT, symbol TEXT, kind TEXT, ts REAL, price REAL, change REAL, change_pct REAL, volume REAL,
+  extra TEXT, PRIMARY KEY(source, symbol, ts)
+);
+CREATE TABLE IF NOT EXISTS index_points(
+  index_id TEXT, ts REAL, value REAL, volume REAL, PRIMARY KEY(index_id, ts)
+);
+CREATE TABLE IF NOT EXISTS candles(
+  symbol TEXT, resolution TEXT, ts REAL, open REAL, high REAL, low REAL, close REAL, volume REAL,
+  PRIMARY KEY(symbol, resolution, ts)
+);
 """
 
 
@@ -57,6 +68,11 @@ def q(sql: str, args: tuple = ()) -> list[sqlite3.Row]:
         rows = cur.fetchall()
         conn().commit()
         return rows
+
+
+def many(sql: str, rows: list[tuple]) -> None:
+    with _lock, conn() as c:      # one transaction
+        c.executemany(sql, rows)
 
 
 def one(sql: str, args: tuple = ()) -> sqlite3.Row | None:

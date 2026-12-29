@@ -76,6 +76,17 @@ export interface PushItem {
   sent_at: number | null;
 }
 
+export interface TickerHistory {
+  symbol: string;
+  name: string;
+  unit: string;
+  resolution: "1D" | "15m";
+  limited_by_plan: boolean;
+  content: string;
+  summary: { close: number; high: number; low: number; change_pct: number; total_volume: number };
+  candles: { time: string; open: number; high: number; low: number; close: number; volume: number }[];
+}
+
 export interface UpgradeInfo {
   feature: string;
   required_tier: string;

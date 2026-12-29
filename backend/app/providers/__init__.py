@@ -4,11 +4,12 @@ from ..config import settings
 from .base import Provider
 from .openmeteo import OpenMeteoProvider
 from .simulated import SimulatedProvider
-from .ssi import SSIProvider
+from .ssi import IBoardProvider, SSIProvider
 
 # Register new adapters here ----------------------------------------------------
 REGISTRY: dict[str, type[Provider]] = {
     "simulated": SimulatedProvider,
+    "iboard": IBoardProvider,
     "ssi": SSIProvider,
     "openmeteo": OpenMeteoProvider,
 }

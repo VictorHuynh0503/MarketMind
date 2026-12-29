@@ -20,3 +20,10 @@ class Provider(ABC):
     @abstractmethod
     async def fetch(self) -> list[Tick]:
         """Return the latest normalised ticks. Raise on failure — the runner handles back-off."""
+
+    async def persist(self, ticks: list[Tick]) -> None:
+        """Optional: store fetched ticks."""
+
+    async def restore(self) -> list[Tick]:
+        """Optional: last stored ticks, published at startup before the first fetch."""
+        return []

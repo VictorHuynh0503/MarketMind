@@ -1,4 +1,4 @@
-import type { UpgradeInfo } from "./types";
+import type { TickerHistory, UpgradeInfo } from "./types";
 
 export const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
 const KEY = "mm_token";
@@ -55,6 +55,7 @@ export async function startDemo(): Promise<string> {
 
 export interface ChatHandlers {
   onMeta?: (m: { as_of: number; remaining: number | null; snapshot: string }) => void;
+  onHistory?: (h: TickerHistory) => void;
   onToken: (t: string) => void;
   onDone?: (d: { degraded_llm: boolean }) => void;
 }
@@ -84,6 +85,7 @@ export async function chatStream(message: string, history: { role: string; conte
       if (!ev || data === undefined) continue;
       const j = JSON.parse(data);
       if (ev === "meta") h.onMeta?.(j);
+      else if (ev === "history") h.onHistory?.(j);
       else if (ev === "token") h.onToken(j);
       else if (ev === "done") h.onDone?.(j);
     }

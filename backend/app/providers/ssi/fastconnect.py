@@ -19,9 +19,9 @@ from datetime import datetime, timedelta
 
 import httpx
 
-from ..config import settings
-from ..models import Instrument, Tick
-from .base import Provider
+from ...config import settings
+from ...models import Instrument, Tick
+from ..base import Provider
 
 WATCH = ["VCB", "BID", "CTG", "TCB", "MBB", "FPT", "HPG", "VNM", "VIC", "VHM", "SSI", "MWG", "GAS", "VJC"]
 

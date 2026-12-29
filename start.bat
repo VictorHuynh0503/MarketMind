@@ -38,7 +38,7 @@ if errorlevel 1 (
   )
 )
 
-start "MarketMind Backend" /D "%~dp0backend" cmd /k ".venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8080 --reload"
+start "MarketMind Backend" /D "%~dp0backend" cmd /k ".venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8080 --reload --timeout-graceful-shutdown 2"
 start "MarketMind Frontend" /D "%~dp0frontend" cmd /k "npm run dev"
 
 echo Backend:  http://127.0.0.1:8080

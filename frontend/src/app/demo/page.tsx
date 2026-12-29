@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Board from "@/components/Board";
 import Chat from "@/components/Chat";
 import Paywall from "@/components/Paywall";
+import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import type { UpgradeInfo } from "@/lib/types";
 
@@ -20,6 +21,17 @@ export default function Demo() {
   const [prefill, setPrefill] = useState<string | null>(null);
   const [paywall, setPaywall] = useState<Partial<UpgradeInfo> & { feature: string; required_tier: string } | null>(null);
 
+  const [feed, setFeed] = useState<{ name: string; state: string } | null>(null);
+
+  useEffect(() => {
+    const load = () => api<{ providers: { name: string; state: string }[] }>("/api/health")
+      .then((r) => setFeed(r.providers.find((p) => p.name === "iboard") ?? r.providers.find((p) => p.name === "simulated") ?? null))
+      .catch(() => {});
+    load();
+    const h = setInterval(load, 15_000);
+    return () => clearInterval(h);
+  }, []);
+
   if (error) return <main className="wrap" style={{ padding: 32 }}><div className="err">Cannot reach the API: {error}. Is the backend running on port 8080?</div></main>;
   if (!me || !token) return <main className="wrap" style={{ padding: 32 }}><p className="muted">Starting your demo session…</p></main>;
 
@@ -31,7 +43,9 @@ export default function Demo() {
         <div className="row">
           <h2 style={{ margin: 0, letterSpacing: "-.02em" }}>Demo playground</h2>
           <span className={`pill ${me.tier}`}>{me.limits.label}</span>
-          <span className="pill" title="Free demo runs on simulated data so it works 24/7">Simulated data</span>
+          {feed && (feed.name === "simulated"
+            ? <span className="pill" title="Not real quotes">Simulated data</span>
+            : <span className={`pill ${feed.state === "ok" ? "ok" : "warn"}`} title="Stock prices in thousands of VND">{feed.state === "ok" ? "Real data · SSI iBoard" : "SSI iBoard unavailable · last stored data"}</span>)}
         </div>
         <div className="row">
           <div className="chips">

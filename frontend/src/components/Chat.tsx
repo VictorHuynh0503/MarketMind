@@ -1,11 +1,14 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, chatStream } from "@/lib/api";
-import type { UpgradeInfo } from "@/lib/types";
+import type { TickerHistory, UpgradeInfo } from "@/lib/types";
+import HistoryCard from "./HistoryCard";
 
-interface Msg { role: "user" | "assistant"; content: string; snapshot?: string; asOf?: number; degraded?: boolean }
+interface Msg { role: "user" | "assistant"; content: string; history?: TickerHistory; snapshot?: string; asOf?: number; degraded?: boolean }
 
 const SUGGESTIONS = [
+  "Show FPT price and volume history for the last 30 days",
+  "Lịch sử giá VNINDEX 1 tuần qua",
   "Which stocks are moving most right now, and what do they have in common?",
   "So sánh nhóm ngân hàng và bất động sản hôm nay",
   "Give me a quick market breadth summary",
@@ -56,6 +59,7 @@ export default function Chat(props: {
     try {
       await chatStream(t, history, {
         onMeta: (m) => patch((x) => ({ ...x, snapshot: m.snapshot, asOf: m.as_of })),
+        onHistory: (h) => patch((x) => ({ ...x, history: h })),
         onToken: (d) => patch((x) => ({ ...x, content: x.content + d })),
         onDone: (d) => patch((x) => ({ ...x, degraded: d.degraded_llm })),
       });
@@ -91,6 +95,7 @@ export default function Chat(props: {
         )}
         {msgs.map((m, i) => (
           <div key={i} className={`bubble ${m.role === "user" ? "user" : "bot"}`}>
+            {m.history && <HistoryCard data={m.history} />}
             {m.role === "assistant" ? (m.content ? render(m.content) : <span className="muted">Analysing live data…</span>) : m.content}
             {m.snapshot && (
               <details>

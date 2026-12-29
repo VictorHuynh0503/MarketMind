@@ -12,7 +12,7 @@ import httpx
 
 from .config import settings
 from .search import fold
-from .tiers import Tier, allows_source
+from .tiers import BASIC_KINDS, Tier, allows_source
 
 PROMPT_DIR = Path(__file__).resolve().parent.parent / "prompts"
 DISCLAIMER = "\n\n_Market information only — not investment advice. Data may be simulated or delayed._"
@@ -39,7 +39,7 @@ def build_snapshot(question: str, ticks: list[dict], tier: Tier, max_lines: int 
     """Select what to show the model: mentioned symbols + top movers (+ weather if multi-source)."""
     allowed = [t for t in ticks if allows_source(tier, t["source"])]
     if not tier.multi_source:
-        allowed = [t for t in allowed if t["kind"] == "stock"]
+        allowed = [t for t in allowed if t["kind"] in BASIC_KINDS]
     qf = fold(question)
     tokens = set(re.findall(r"[a-z0-9\.]{2,}", qf))
     stocks = [t for t in allowed if t["kind"] == "stock"]
@@ -105,8 +105,11 @@ async def stream_chat(messages: list[dict]) -> AsyncIterator[str]:
                     yield delta
 
 
-def build_messages(question: str, history: list[dict], tier: Tier, ticks: list[dict]):
+def build_messages(question: str, history: list[dict], tier: Tier, ticks: list[dict],
+                   history_text: str = ""):
     snapshot, sources, as_of = build_snapshot(question, ticks, tier)
+    if history_text:
+        snapshot = f"{history_text}\n\n{snapshot}"
     lang = detect_language(question)
     system = render_template("system.md", tier=tier.label, as_of=iso(as_of), sources=", ".join(sources) or "none",
                              snapshot=snapshot, language_hint=language_hint(lang))

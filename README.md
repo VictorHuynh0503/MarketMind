@@ -44,11 +44,20 @@ deterministic summary and flags it in the UI, so the demo never dead-ends.
 2. Register it in `providers/__init__.py` and add its name to `PROVIDERS=` in `.env`.
 That's it: it's polled, streamed to the UI, indexed for search, and available to the agent. Tier source rules live in `tiers.py`.
 
-### SSI iBoard
-`providers/ssi.py` calls SSI **FastConnect Data** (the official API behind iBoard) with raw REST. Set `SSI_CONSUMER_ID` /
+### SSI iBoard (default, real VN30 data)
+All SSI code is in `providers/ssi/`; URLs are in `endpoints.py`. It polls VN30/VN100 stocks, the VNINDEX/VN30/VN100 indices
+and index futures every `IBOARD_POLL_S` seconds (no key). SQLite (`DB_PATH`) keeps `market_ticks` (one row per symbol and
+minute) and `index_points` for `MARKET_RETENTION_DAYS` days, and daily `candles` for every ticker you ask about.
+
+`GET /api/history/{symbol}?days=30` returns price, volume and a text `content` summary as JSON. The chatbot uses the same data
+for questions such as "FPT history last 30 days". The plan's `history_days` applies (Free: latest session in 15-minute bars).
+The endpoints are undocumented and may change. Set `PROVIDERS=simulated,openmeteo` for fake quotes that move 24/7.
+
+### SSI FastConnect
+`providers/ssi/fastconnect.py` calls SSI **FastConnect Data** (the official API behind iBoard) with raw REST. Set `SSI_CONSUMER_ID` /
 `SSI_CONSUMER_SECRET` (created in iBoard → API Service) and add `ssi` to `PROVIDERS`. Field names follow SSI's published specs
-— verify against your account's responses. **Check SSI/HOSE licence terms before redistributing the data to end users**; the
-Free demo deliberately uses simulated data.
+— verify against your account's responses. **Check SSI/HOSE licence terms before redistributing the data to end users**.
+This applies to the default `iboard` provider too: use `simulated` for a public demo until that is cleared.
 
 ## What is real vs. stubbed (read before shipping)
 

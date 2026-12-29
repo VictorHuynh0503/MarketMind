@@ -46,6 +46,8 @@ _UNIVERSE = [
     ("BSR", "CTCP Lọc hóa dầu Bình Sơn", "UPCOM", "Energy", 22.0),
 ]
 
+SECTORS = {s: sector for s, _, _, sector, _ in _UNIVERSE}
+
 
 class SimulatedProvider(Provider):
     name = "simulated"

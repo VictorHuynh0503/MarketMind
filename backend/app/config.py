@@ -24,7 +24,11 @@ class Settings:
     demo_token_ttl_s: int = int(os.getenv("DEMO_TOKEN_TTL_S", str(24 * 3600)))
 
     # --- providers ---------------------------------------------------------
-    providers: list[str] = [p.strip() for p in os.getenv("PROVIDERS", "simulated,openmeteo").split(",") if p.strip()]
+    providers: list[str] = [p.strip() for p in os.getenv("PROVIDERS", "iboard,openmeteo").split(",") if p.strip()]
+    iboard_base_url: str = os.getenv("IBOARD_BASE_URL", "https://iboard-query.ssi.com.vn")
+    iboard_chart_url: str = os.getenv("IBOARD_CHART_URL", "https://iboard-api.ssi.com.vn")
+    iboard_poll_s: float = float(os.getenv("IBOARD_POLL_S", "5"))
+    market_retention_days: int = int(os.getenv("MARKET_RETENTION_DAYS", "30"))
     ssi_consumer_id: str = os.getenv("SSI_CONSUMER_ID", "")
     ssi_consumer_secret: str = os.getenv("SSI_CONSUMER_SECRET", "")
     ssi_base_url: str = os.getenv("SSI_BASE_URL", "https://fc-data.ssi.com.vn/api/v2/Market")

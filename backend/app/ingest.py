@@ -5,7 +5,6 @@ import asyncio
 import logging
 import time
 
-from .bus import MemoryBus
 from .providers.base import Provider
 
 log = logging.getLogger("ingest")
@@ -32,6 +31,7 @@ class Ingestor:
     async def poll_once(self, p: Provider) -> int:
         st = self.status[p.name]
         ticks = await p.fetch()
+        await p.persist(ticks)
         for t in ticks:
             await self.bus.publish(t)
         st.update(state="ok", last_ok=time.time(), last_error=None, errors=0)
@@ -55,6 +55,9 @@ class Ingestor:
             await asyncio.sleep(backoff)
 
     async def start(self) -> None:
+        for p in self.providers:
+            for t in await p.restore():
+                await self.bus.publish(t)
         await self.index_all()
         # prime so the UI has data on first paint
         for p in self.providers:

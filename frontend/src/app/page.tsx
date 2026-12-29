@@ -94,7 +94,7 @@ export default function Home() {
         </>
       )}
       <p className="muted" style={{ fontSize: 12, paddingBottom: 40 }}>
-        MarketMind provides market information and analysis, not investment advice. Demo data is simulated.
+        MarketMind provides market information and analysis, not investment advice. Data may be delayed or simulated.
       </p>
     </main>
   );
