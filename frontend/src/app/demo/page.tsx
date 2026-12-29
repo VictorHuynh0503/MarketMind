@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Board from "@/components/Board";
 import Chat from "@/components/Chat";
@@ -18,10 +19,19 @@ const LOCKED = [
 export default function Demo() {
   const { me, token, error, refresh } = useSession(true);
   const [selected, setSelected] = useState<string | null>(null);
+  const router = useRouter();
   const [prefill, setPrefill] = useState<string | null>(null);
   const [paywall, setPaywall] = useState<Partial<UpgradeInfo> & { feature: string; required_tier: string } | null>(null);
 
   const [feed, setFeed] = useState<{ name: string; state: string } | null>(null);
+
+  const ask = (sym: string) => { setSelected(sym); setPrefill(`Analyse ${sym}: how is it moving versus the market right now?`); };
+
+  // "Ask the agent" on a ticker page links here with ?ask=SYMBOL
+  useEffect(() => {
+    const sym = new URLSearchParams(window.location.search).get("ask");
+    if (sym) ask(sym);
+  }, []);
 
   useEffect(() => {
     const load = () => api<{ providers: { name: string; state: string }[] }>("/api/health")
@@ -35,7 +45,10 @@ export default function Demo() {
   if (error) return <main className="wrap" style={{ padding: 32 }}><div className="err">Cannot reach the API: {error}. Is the backend running on port 8080?</div></main>;
   if (!me || !token) return <main className="wrap" style={{ padding: 32 }}><p className="muted">Starting your demo session…</p></main>;
 
-  const select = (sym: string) => { setSelected(sym); setPrefill(`Analyse ${sym}: how is it moving versus the market right now?`); };
+  const select = (sym: string, kind: string) => {
+    if (feed?.name === "iboard" && (kind === "stock" || kind === "future")) router.push(`/ticker/${encodeURIComponent(sym)}`);
+    else ask(sym);
+  };
 
   return (
     <main className="wrap">

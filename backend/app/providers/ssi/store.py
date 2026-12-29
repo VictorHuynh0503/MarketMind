@@ -53,9 +53,37 @@ def candles(symbol: str, resolution: str, since: float) -> list[Candle]:
     return [tuple(r) for r in rows]
 
 
+def save_trades(rows: list[tuple]) -> None:
+    """rows: (symbol, day, accumulated volume, id, ts, price, vol, side)."""
+    db.many("INSERT OR REPLACE INTO market_trades(symbol,day,acc,id,ts,price,vol,side) VALUES(?,?,?,?,?,?,?,?)", rows)
+
+
+def trade_runs(symbol: str, day: str) -> list[tuple[int, int, str]]:
+    """(volume before, volume after, id) of every stored trade."""
+    return [tuple(r) for r in db.q("SELECT acc-vol, acc, id FROM market_trades WHERE symbol=? AND day=?", (symbol, day))]
+
+
+def trade_flow(symbol: str, since_day: str, bucket: int) -> list[tuple[int, str, int, int]]:
+    """(bucket start, side, volume, number of trades)"""
+    return [tuple(r) for r in db.q("SELECT ts/?*?, side, SUM(vol), COUNT(*) FROM market_trades WHERE symbol=? AND day>=? "
+                                   "GROUP BY 1, 2", (bucket, bucket, symbol, since_day))]
+
+
+def trade_levels(symbol: str, day: str) -> list[tuple[float, str, int, int]]:
+    """(price, side, volume, number of trades)"""
+    return [tuple(r) for r in db.q("SELECT price, side, SUM(vol), COUNT(*) FROM market_trades WHERE symbol=? AND day=? "
+                                   "GROUP BY 1, 2", (symbol, day))]
+
+
+def largest_trades(symbol: str, day: str, n: int = 8) -> list[dict]:
+    return [dict(r) for r in db.q("SELECT ts, price, vol, side FROM market_trades WHERE symbol=? AND day=? "
+                                  "ORDER BY vol DESC, ts DESC LIMIT ?", (symbol, day, n))]
+
+
 def prune(days: int) -> None:
     """Daily candles are kept forever; everything intraday expires."""
     cutoff = time.time() - days * 86400
     db.q("DELETE FROM market_ticks WHERE ts < ?", (cutoff,))
     db.q("DELETE FROM index_points WHERE ts < ?", (cutoff,))
     db.q("DELETE FROM candles WHERE resolution='1' AND ts < ?", (cutoff,))
+    db.q("DELETE FROM market_trades WHERE ts < ?", (cutoff,))

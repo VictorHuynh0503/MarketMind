@@ -49,6 +49,11 @@ All SSI code is in `providers/ssi/`; URLs are in `endpoints.py`. It polls VN30/V
 and index futures every `IBOARD_POLL_S` seconds (no key). SQLite (`DB_PATH`) keeps `market_ticks` (one row per symbol and
 minute) and `index_points` for `MARKET_RETENTION_DAYS` days, and daily `candles` for every ticker you ask about.
 
+Clicking a ticker opens `/ticker/{symbol}`: spread to its index, volume per interval, buying/selling per price and unusual
+activity (`GET /api/analysis/{symbol}?days=1&bucket=5`, thresholds at the top of `providers/ssi/analysis.py`). Buying/selling comes
+from SSI's trade list, which covers the current session only and is rate-limited, so a busy contract takes a few minutes to load.
+Loaded trades are kept in `market_trades`.
+
 `GET /api/history/{symbol}?days=30` returns price, volume and a text `content` summary as JSON. The chatbot uses the same data
 for questions such as "FPT history last 30 days". The plan's `history_days` applies (Free: latest session in 15-minute bars).
 The endpoints are undocumented and may change. Set `PROVIDERS=simulated,openmeteo` for fake quotes that move 24/7.

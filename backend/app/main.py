@@ -8,6 +8,7 @@ import logging
 import time
 from contextlib import asynccontextmanager
 from datetime import date
+from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,7 +22,7 @@ from .bus import make_bus
 from .config import settings
 from .ingest import Ingestor
 from .providers import build_providers
-from .providers.ssi import IBoardProvider, history as ssi_history, store as ssi_store
+from .providers.ssi import IBoardProvider, analysis as ssi_analysis, history as ssi_history, store as ssi_store
 from .search import make_search
 from .tiers import BASIC_KINDS, TIERS, allows_source, comparison_matrix, get_tier, rank
 
@@ -206,6 +207,25 @@ async def ticker_history(symbol: str, days: int = Query(30, ge=1, le=ssi_history
     if not h:
         raise HTTPException(503, f"no history available for {ins.symbol} right now")
     return h
+
+
+@app.get("/api/analysis/{symbol}")
+async def ticker_analysis(symbol: str, days: int = Query(1, ge=1, le=ssi_history.MAX_DAYS), bucket: Literal["1", "5", "15"] = "5",
+                          p: auth.Principal = Depends(auth.current_user)):
+    """Stock or future against its index: spread, volume, buying/selling per price and anomalies."""
+    t = get_tier(p.tier)
+    if not allows_source(t, "iboard"):
+        raise upgrade_required("source:iboard")
+    if days > t.history_days:
+        raise upgrade_required("history", "pro", f"The {t.label} plan includes {t.history_days} day(s) of history.")
+    ib = _iboard()
+    ins = ib.catalog.get(symbol.upper()) if ib else None
+    if not ins or ins.kind not in ("stock", "future"):
+        raise HTTPException(404, f"no analysis for {symbol}")
+    result = await ssi_analysis.analyse(ib, ins, days, int(bucket))
+    if not result:
+        raise HTTPException(503, f"{ins.symbol} has no trading history yet")
+    return result
 
 
 @app.get("/api/index/{index_id}")

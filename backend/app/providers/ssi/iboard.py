@@ -19,12 +19,20 @@ from ..simulated import SECTORS
 from . import endpoints, store
 from .client import IBoardClient
 from .history import TickerHistory
+from .trades import TradeTape
 
 log = logging.getLogger("ssi")
 
 URLS = {**{f"group:{k}": u for k, u in endpoints.STOCK_GROUPS.items()},
         **{f"index:{k}": u for k, u in endpoints.INDICES.items()},
         "futures": endpoints.DERIVATIVES}
+
+
+def _underlying(row: dict) -> str:
+    """Index a futures contract follows. SSI writes VN100 as "V100" here."""
+    u = row.get("underlyingSymbol") or ""
+    u = "VN100" if u == "V100" else u
+    return u if u in endpoints.INDICES else "VN30"
 
 
 def _k(v) -> float:
@@ -45,6 +53,7 @@ class IBoardProvider(Provider):
     def __init__(self, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.client = IBoardClient(transport)
         self.history = TickerHistory(self.client)
+        self.trades = TradeTape(self.client)
         self.catalog: dict[str, Instrument] = {}                 # every known symbol
         self._data: dict[str, dict | list] = {}                  # last good response per feed
         self._seen: dict[str, tuple] = {}                        # symbol -> last emitted values
@@ -87,6 +96,9 @@ class IBoardProvider(Provider):
         for i in endpoints.INDICES:
             add(i, f"{i} Index", "HOSE", "index")
 
+    def underlying(self, future: str) -> str:
+        return _underlying(next((r for r in self._data.get("futures", []) if r["stockSymbol"] == future), {}))
+
     async def instruments(self) -> list[Instrument]:
         await self._refresh()
         return list(self.catalog.values())
@@ -127,7 +139,7 @@ class IBoardProvider(Provider):
         ticks = [self._index(i, d, session) for i, d in indices.items()]
         ticks += [self._quote(r, "stock", now, _k, {"sector": SECTORS.get(s, ""), "groups": groups})
                   for s, (r, groups) in stocks.items()]
-        ticks += [self._quote(r, "future", now, _f, {"underlying": r.get("underlyingSymbol"),
+        ticks += [self._quote(r, "future", now, _f, {"underlying": _underlying(r),
                                                      "maturity": r.get("maturityDate"),
                                                      "open_interest": r.get("openInterest") or 0})
                   for r in self._data.get("futures", [])]

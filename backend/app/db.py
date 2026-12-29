@@ -40,6 +40,10 @@ CREATE TABLE IF NOT EXISTS candles(
   symbol TEXT, resolution TEXT, ts REAL, open REAL, high REAL, low REAL, close REAL, volume REAL,
   PRIMARY KEY(symbol, resolution, ts)
 );
+CREATE TABLE IF NOT EXISTS market_trades(
+  symbol TEXT, day TEXT, acc INTEGER, id TEXT, ts INTEGER, price REAL, vol INTEGER, side TEXT,
+  PRIMARY KEY(symbol, day, acc)
+) WITHOUT ROWID;
 """
 
 

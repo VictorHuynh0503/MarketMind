@@ -20,6 +20,12 @@ INDICES = {
 DERIVATIVES = f"{QUERY}/stock/exchange/vnf?hasVN30=true&hasVN100=true"
 
 
+
+def trades(symbol: str, last_id: str | None = None) -> str:
+    """Matched trades of the current session, newest first; 100 is the largest page SSI accepts."""
+    return f"{QUERY}/le-table/stock/{symbol}?pageSize=100" + (f"&lastId={last_id}" if last_id else "")
+
+
 def chart_history(symbol: str, resolution: str, start: int, end: int) -> str:
     """OHLCV candles. resolution: "1D" (daily) or "1" (one minute)."""
     return f"{CHART}/statistics/charts/history?resolution={resolution}&symbol={symbol}&from={start}&to={end}"

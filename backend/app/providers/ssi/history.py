@@ -86,17 +86,19 @@ class TickerHistory:
         self._client = client
         self._fetched: dict[tuple[str, str], tuple[float, int]] = {}     # (symbol, resolution) -> (when, days)
 
-    async def _load(self, symbol: str, resolution: str, days: int) -> list[store.Candle]:
+    async def load(self, symbol: str, resolution: str, days: int, fresh: float = FRESH_S) -> list[store.Candle]:
         """Refresh candles from SSI into SQLite, then read them back. SSI errors fall back to stored candles."""
         now = time.time()
         at, had = self._fetched.get((symbol, resolution), (0.0, 0))
         since = now - days * 86400
-        if now - at > FRESH_S or had < days:
+        if now - at > fresh or had < days:
             try:
-                d = await self._client.get(chart_history(symbol, resolution, int(since), int(now)), cache=False)
+                # everything older than the last call is already stored
+                start = since if had < days else max(since, at - 2 * 86400)
+                d = await self._client.get(chart_history(symbol, resolution, int(start), int(now)), cache=False)
                 rows = [tuple(map(float, r)) for r in zip(d["t"], d["o"], d["h"], d["l"], d["c"], d["v"])]
                 await asyncio.to_thread(store.save_candles, symbol, resolution, rows)
-                self._fetched[(symbol, resolution)] = (now, days)
+                self._fetched[(symbol, resolution)] = (now, max(days, had))
             except Exception as e:  # noqa: BLE001
                 log.warning("history %s/%s failed, using stored candles: %s", symbol, resolution, e)
         return store.candles(symbol, resolution, since)
@@ -109,9 +111,9 @@ class TickerHistory:
         allowed = min(days, max_days)
         daily = allowed > 1
         if daily:
-            raw = await self._load(ins.symbol, "1D", allowed)
+            raw = await self.load(ins.symbol, "1D", allowed)
         else:
-            raw = await self._load(ins.symbol, "1", 10)          # 10 days back: skips weekends and most holidays
+            raw = await self.load(ins.symbol, "1", 10)          # 10 days back: skips weekends and most holidays
             if raw:
                 day = datetime.fromtimestamp(raw[-1][0], ICT).date()
                 raw = _bars([c for c in raw if datetime.fromtimestamp(c[0], ICT).date() == day])

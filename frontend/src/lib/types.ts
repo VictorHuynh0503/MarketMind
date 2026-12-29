@@ -87,6 +87,44 @@ export interface TickerHistory {
   candles: { time: string; open: number; high: number; low: number; close: number; volume: number }[];
 }
 
+export interface AnalysisBar {
+  ts: number;
+  time: string;
+  close: number;
+  volume: number;
+  index: number | null;
+  spread: number | null;
+  price_pct: number | null;
+  index_pct: number | null;
+  buy: number | null;
+  sell: number | null;
+  other: number | null;
+  normal_volume: number | null;
+  flags: string[];
+}
+
+export interface Analysis {
+  symbol: string;
+  name: string;
+  kind: "stock" | "future";
+  unit: string;
+  index: string;
+  spread_unit: string;
+  days: number;
+  resolution: string;
+  session: string;
+  live: boolean;
+  summary: {
+    spread_last: number | null; spread_median: number | null; spread_min: number | null; spread_max: number | null;
+    volume: number; volume_vs_normal: number | null; buy: number; sell: number; buy_share: number | null; top_price: number | null;
+  };
+  anomalies: { type: string; severity: number; text: string; ts: number | null; time: string | null; price: number | null }[];
+  bars: AnalysisBar[];
+  levels: { price: number; buy: number; sell: number; other: number; trades: number; flag: boolean }[];
+  largest_trades: { ts: number; price: number; vol: number; side: "buy" | "sell" | "other" }[];
+  trades: { loaded_volume: number; session_volume: number | null; progress: number; error: string | null };
+}
+
 export interface UpgradeInfo {
   feature: string;
   required_tier: string;

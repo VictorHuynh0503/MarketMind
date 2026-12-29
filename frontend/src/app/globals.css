@@ -93,6 +93,30 @@ table.matrix { width: 100%; border-collapse: collapse; margin-bottom: 40px; }
 .live.off { background: var(--down); animation: none; }
 @keyframes pulse { 70% { box-shadow: 0 0 0 7px rgba(61,220,132,0); } 100% { box-shadow: 0 0 0 0 rgba(61,220,132,0); } }
 
+/* ticker analysis */
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+.kpis .card { padding: 12px 14px; display: grid; gap: 2px; align-content: start; } .kpis b { font-size: 20px; } .kpis span.muted { font-size: 13px; }
+.card.loading { padding: 12px 14px; display: grid; gap: 8px; margin-bottom: 16px; font-size: 13px; }
+.ticker { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; align-items: start; }
+.ticker h3 { margin: 0 0 10px; font-size: 16px; } .ticker h3 small { font-weight: 400; font-size: 12px; }
+.tcharts h4 { margin: 14px 0 6px; font-size: 13px; } .tcharts h4 small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+.tcharts h4 small i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin: 0 4px 0 6px; }
+.readout { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; min-height: 38px; }
+.plot { position: relative; } .plot svg { display: block; }
+.plot .axis { position: absolute; left: 0; font: 10px var(--mono); color: var(--muted); pointer-events: none; }
+.plot .mark { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--warn); border: 2px solid var(--panel); pointer-events: none; }
+.cursor { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--muted); opacity: .6; pointer-events: none; z-index: 1; }
+.anoms { list-style: none; margin: 0; padding: 0; max-height: 470px; overflow: auto; display: grid; gap: 4px; }
+.anoms button { width: 100%; text-align: left; background: none; border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; font-size: 13px; display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: center; }
+.anoms button span:last-child { grid-column: 1 / -1; } .anoms button:disabled { cursor: default; } .anoms button:not(:disabled):hover, .anoms button.on { border-color: var(--accent); background: var(--panel2); }
+.tag { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; color: var(--warn); }
+.tag.spread { color: var(--teal); } .tag.price { color: var(--accent); } .tag.flow, .tag.level { color: #a5b4fc; }
+.ladder { margin-top: 8px; max-height: 560px; overflow: auto; font-size: 12px; }
+.lrow { display: grid; grid-template-columns: 1fr 74px 1fr; align-items: center; height: 20px; } .lrow b { text-align: center; font-weight: 500; }
+.lrow > span { position: relative; height: 16px; line-height: 16px; } .lrow > span:first-child { text-align: right; } .lrow em { position: relative; font-style: normal; padding: 0 6px; }
+.lrow i { position: absolute; top: 0; bottom: 0; opacity: .35; } .lrow .s i { right: 0; background: var(--down); } .lrow .b i { left: 0; background: var(--up); }
+.lrow.top b { color: var(--accent); font-weight: 700; } .lrow.flag b::after { content: " •"; color: var(--warn); }
+
 /* chat */
 .chat { display: flex; flex-direction: column; height: 680px; padding: 0; position: sticky; top: 72px; }
 .chat .msgs { flex: 1; overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
@@ -131,6 +155,6 @@ table.matrix { width: 100%; border-collapse: collapse; margin-bottom: 40px; }
 .err { background: #2a1416; border: 1px solid #5b2b2b; color: #ffb4b4; padding: 10px 14px; border-radius: 10px; }
 
 @media (max-width: 900px) {
-  .tiers, .grid2 { grid-template-columns: 1fr; } .demo { grid-template-columns: 1fr; } .chat { position: static; height: 560px; }
+  .tiers, .grid2, .ticker { grid-template-columns: 1fr; } .kpis { grid-template-columns: 1fr 1fr; } .demo { grid-template-columns: 1fr; } .chat { position: static; height: 560px; }
   .tbl .hide-sm { display: none; } .matrix th, .matrix td { padding: 10px 6px; font-size: 13px; } .kv { grid-template-columns: 110px 1fr; }
 }

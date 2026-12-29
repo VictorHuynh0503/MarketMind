@@ -15,7 +15,7 @@ const key = (t: { source: string; symbol: string }) => `${t.source}:${t.symbol}`
 export default function Board(props: {
   token: string;
   selected: string | null;
-  onSelect: (symbol: string) => void;
+  onSelect: (symbol: string, kind: string) => void;
   onLockedSearch: () => void;
 }) {
   const [rows, setRows] = useState<Record<string, Row>>({});
@@ -116,7 +116,7 @@ export default function Board(props: {
           {(hits.length > 0 || locked > 0) && q && (
             <div className="dd">
               {hits.map((h) => (
-                <button key={h.id} onClick={() => { props.onSelect(h.symbol); setHits([]); setQ(""); }}>
+                <button key={h.id} onClick={() => { props.onSelect(h.symbol, h.kind); setHits([]); setQ(""); }}>
                   <b>{h.symbol}</b><span className="muted" style={{ fontSize: 12 }}>{h.name} · {h.exchange} · {h.sector}</span>
                 </button>
               ))}
@@ -155,7 +155,7 @@ export default function Board(props: {
               const arrow = r.change_pct > 0 ? "▲" : r.change_pct < 0 ? "▼" : "■"; // not colour-only (a11y)
               const isQuote = r.kind !== "weather";
               return (
-                <tr key={key(r)} className={props.selected === r.symbol ? "sel" : ""} onClick={() => props.onSelect(r.symbol)}>
+                <tr key={key(r)} className={props.selected === r.symbol ? "sel" : ""} onClick={() => props.onSelect(r.symbol, r.kind)}>
                   <td><span className="sym">{r.symbol}</span><span className="nm">{names[r.symbol] ?? (r.extra.city as string) ?? r.source}</span></td>
                   <td key={r.n} className={`mono ${r.flash === "u" ? "fu" : r.flash === "d" ? "fd" : ""}`}>
                     {isQuote ? r.price.toFixed(2) : `${r.price.toFixed(1)}°C`}

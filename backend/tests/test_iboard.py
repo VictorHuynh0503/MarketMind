@@ -22,6 +22,7 @@ AAA = {"stockSymbol": "AAA", "companyNameVi": "Nhựa An Phát Xanh", "exchange"
        "matchedPrice": 0, "priceChange": -7000, "priceChangePercent": -100, "nmTotalTradedQty": 0, "session": "LO"}
 FUT = {"stockSymbol": "41I1H1000", "companyNameVi": "HĐTL VN30", "refPrice": 1646.7, "matchedPrice": 1660.1,
        "priceChange": 13.4, "priceChangePercent": 0.81, "nmTotalTradedQty": 208643, "underlyingSymbol": "VN30"}
+STOCKS_VN30 = [ACB]
 INDEX = {"indexValue": 1651.24, "prevIndexValue": 1646.54, "time": 1798524380078, "change": 4.7,
          "changePercent": 0.29, "totalQtty": 106303587, "advances": 17, "declines": 11, "nochanges": 2,
          "history": [{"indexValue": 1638.45, "time": 1798510505079, "vol": 7312410},
