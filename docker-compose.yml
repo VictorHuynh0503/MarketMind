@@ -25,7 +25,7 @@ services:
       MEILI_URL: http://meilisearch:7700
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-dev-master-key-change-me}
       DB_PATH: /data/marketmind.db
-      CORS_ORIGINS: http://localhost:3000
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
     volumes: ["appdata:/data"]
     ports: ["8080:8080"]
     depends_on: [redis, meilisearch]

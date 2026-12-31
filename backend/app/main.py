@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
-from . import auth, db, llm
+from . import auth, db, llm, telegram_bot
 from .billing import notifications as notif
 from .billing import service as billing
 from .bus import make_bus
@@ -60,6 +60,9 @@ async def lifespan(app: FastAPI):
     if settings.run_background:
         await S.ingestor.start()
         S.tasks = [asyncio.create_task(_notify_loop())]
+        tg = telegram_bot.make_bot(lambda: S.bus.latest(), _iboard)
+        if tg:
+            S.tasks.append(asyncio.create_task(tg.run()))
     yield
     for t in S.tasks:
         t.cancel()
@@ -86,7 +89,10 @@ def upgrade_required(feature: str, required: str = "pro", detail: str = ""):
 @app.get("/api/health")
 async def health():
     return {"ok": True, "bus": S.bus.mode, "search": S.search.mode, "billing_mode": settings.billing_mode,
-            "llm": {"base_url": settings.vllm_base_url, "model": settings.vllm_model},
+            "llm": {"provider": "cursor" if settings.cursor_api_key else "vllm",
+                    "base_url": settings.vllm_base_url,
+                    "model": settings.cursor_model if settings.cursor_api_key else settings.vllm_model},
+            "telegram": bool(settings.telegram_bot_token),
             "providers": list(S.ingestor.status.values()) if S.ingestor else []}
 
 
@@ -299,21 +305,27 @@ async def chat(body: ChatIn, p: auth.Principal = Depends(auth.current_user)):
 
     ticks = await _visible_ticks(p)      # same tier-filtered view as the board: the agent never sees more than the user
     lang = llm.detect_language(msg)
-    hist, note = None, ""
+    hist, analysis_data, note = None, None, ""
     ib = _iboard() if allows_source(t, "iboard") else None
     asked = ssi_history.detect(msg, [str(m.get("content", "")) for m in body.history if m.get("role") == "user"],
                                ib.catalog) if ib else None
     if asked:
         symbol, days = asked
-        hist = await ib.history.get(ib.catalog[symbol], days, t.history_days, lang)
+        ins = ib.catalog[symbol]
+        hist = await ib.history.get(ins, days, t.history_days, lang)
+        if ins.kind in ("stock", "future"):
+            analysis_data = await ssi_analysis.analyse(ib, ins, min(days, t.history_days), 5)
         if not hist:
             note = (f"Hiện không lấy được dữ liệu lịch sử của {symbol}." if lang == "vi" else
                     f"Historical data for {symbol} is not available right now.") + "\n\n"
         elif hist["limited_by_plan"]:
             note = (f"Gói {t.label} chỉ xem được {t.history_days} ngày lịch sử (bạn hỏi {days} ngày)." if lang == "vi" else
                     f"The {t.label} plan includes {t.history_days} day(s) of history (you asked for {days}).") + "\n\n"
-    messages, snap, as_of, lang = llm.build_messages(msg, body.history, t, ticks,
-                                                     ssi_history.to_snapshot(hist) if hist else "")
+    messages, snap, as_of, lang = llm.build_messages(
+        msg, body.history, t, ticks,
+        history_text=ssi_history.to_snapshot(hist) if hist else "",
+        analysis_text=llm.analysis_to_snapshot(analysis_data) if analysis_data else "",
+    )
 
     async def gen():
         yield f"event: meta\ndata: {json.dumps({'as_of': as_of, 'remaining': remaining, 'tier': p.tier, 'snapshot': snap})}\n\n"
@@ -321,16 +333,17 @@ async def chat(body: ChatIn, p: auth.Principal = Depends(auth.current_user)):
             yield f"event: history\ndata: {json.dumps(hist)}\n\n"
         if note:
             yield f"event: token\ndata: {json.dumps(note)}\n\n"
-        degraded = False
+        degraded, err_msg = False, None
         try:
             async for delta in llm.stream_chat(messages):
                 yield f"event: token\ndata: {json.dumps(delta)}\n\n"
-        except Exception as e:  # noqa: BLE001  — vLLM down/slow: deterministic fallback (FR-13)
-            log.warning("vLLM unavailable: %s", e)
+        except Exception as e:  # noqa: BLE001  — LLM down/slow: deterministic fallback (FR-13)
+            err_msg = f"{type(e).__name__}: {e}"
+            log.warning("LLM unavailable: %s", err_msg)
             degraded = True
             yield f"event: token\ndata: {json.dumps(hist['content'] if hist else llm.rule_based_answer(snap, lang))}\n\n"
         yield f"event: token\ndata: {json.dumps(llm.DISCLAIMER)}\n\n"
-        yield f"event: done\ndata: {json.dumps({'degraded_llm': degraded})}\n\n"
+        yield f"event: done\ndata: {json.dumps({'degraded_llm': degraded, 'llm_error': err_msg})}\n\n"
 
     return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
 

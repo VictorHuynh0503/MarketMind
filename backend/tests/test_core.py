@@ -10,6 +10,9 @@ os.environ["RUN_BACKGROUND"] = "false"
 os.environ["PROVIDERS"] = "simulated"
 os.environ["BILLING_MODE"] = "mock"
 os.environ["VLLM_BASE_URL"] = "http://127.0.0.1:9/v1"   # unreachable => exercises fallback
+os.environ["CURSOR_KEY"] = ""
+os.environ["CURSOR_API_KEY"] = ""
+os.environ["TELEGRAM_BOT_TOKEN"] = ""
 
 from app import db, llm  # noqa: E402
 from app.billing import service as billing  # noqa: E402

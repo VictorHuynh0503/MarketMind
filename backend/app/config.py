@@ -1,9 +1,38 @@
-"""Central configuration — environment variables only, no SDK dependencies."""
+"""Central configuration — environment variables (with .env fallback)."""
 import os
+from pathlib import Path
+
+
+def _load_dotenv() -> None:
+    """Load key=value pairs from project .env without overriding existing env vars."""
+    root = Path(__file__).resolve().parents[2]
+    for env_file in (root / ".env", root / "backend" / ".env"):
+        if not env_file.is_file():
+            continue
+        for raw in env_file.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            k, v = k.strip(), v.strip().strip('"').strip("'")
+            if k:
+                os.environ.setdefault(k, v)
+
+
+_load_dotenv()
 
 
 def _b(name: str, default: bool) -> bool:
     return os.getenv(name, str(default)).lower() in ("1", "true", "yes")
+
+
+def _int_set(name: str) -> set[int]:
+    out: set[int] = set()
+    for part in os.getenv(name, "").split(","):
+        part = part.strip()
+        if part.lstrip("-").isdigit():
+            out.add(int(part))
+    return out
 
 
 class Settings:
@@ -13,11 +42,19 @@ class Settings:
     meili_key: str = os.getenv("MEILI_MASTER_KEY", "")
     db_path: str = os.getenv("DB_PATH", "marketmind.db")
 
-    # --- LLM (vLLM OpenAI-compatible server) -------------------------------
+    # --- LLM (Cursor SDK when CURSOR_KEY is set, else vLLM OpenAI-compatible)
+    cursor_api_key: str = os.getenv("CURSOR_KEY") or os.getenv("CURSOR_API_KEY", "")
+    cursor_model: str = os.getenv("CURSOR_MODEL", "auto")
     vllm_base_url: str = os.getenv("VLLM_BASE_URL", "http://localhost:8000/v1")
     vllm_model: str = os.getenv("VLLM_MODEL", "Qwen/Qwen2.5-7B-Instruct-AWQ")
     vllm_api_key: str = os.getenv("VLLM_API_KEY", "EMPTY")
     llm_timeout_s: float = float(os.getenv("LLM_TIMEOUT_S", "60"))
+
+    # --- Telegram bot ------------------------------------------------------
+    telegram_bot_token: str = os.getenv("TELEGRAM_BOT_TOKEN", "")
+    telegram_channel: str = os.getenv("TELEGRAM_CHANNEL", "@vincent_signal").lstrip("@").strip()
+    telegram_allowed_chat_ids: set[int] = _int_set("TELEGRAM_ALLOWED_CHAT_IDS")
+    telegram_tier: str = os.getenv("TELEGRAM_TIER", "pro")
 
     # --- auth --------------------------------------------------------------
     jwt_secret: str = os.getenv("JWT_SECRET", "dev-only-change-me")
